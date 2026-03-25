@@ -55,7 +55,7 @@ func TestSnapshotIsConsistentCut(t *testing.T) {
 					"B": {
 						ID: "B",
 						Events: []Event{
-							{NodeID: "B", Index: 0, Kind: EventReceive, From: "A", To: "B", MsgType: msgLock, Requester: "A", Timestamp: 1},
+							{NodeID: "B", Index: 0, Kind: EventReceive, From: "A", To: "B", MsgType: msgLock, Requester: "A", Timestamp: 2},
 						},
 					},
 				},
@@ -76,7 +76,7 @@ func TestSnapshotIsConsistentCut(t *testing.T) {
 					"B": {
 						ID: "B",
 						Events: []Event{
-							{NodeID: "B", Index: 0, Kind: EventReceive, From: "A", To: "B", MsgType: msgLock, Requester: "A", Timestamp: 1},
+							{NodeID: "B", Index: 0, Kind: EventReceive, From: "A", To: "B", MsgType: msgLock, Requester: "A", Timestamp: 2},
 						},
 					},
 				},
@@ -98,13 +98,13 @@ func TestSnapshotIsConsistentCut(t *testing.T) {
 					"B": {
 						ID: "B",
 						Events: []Event{
-							{NodeID: "B", Index: 0, Kind: EventReceive, From: "A", To: "B", MsgType: msgLock, Requester: "A", Timestamp: 1},
+							{NodeID: "B", Index: 0, Kind: EventReceive, From: "A", To: "B", MsgType: msgLock, Requester: "A", Timestamp: 2},
 						},
 					},
 					"C": {
 						ID: "C",
 						Events: []Event{
-							{NodeID: "C", Index: 0, Kind: EventReceive, From: "A", To: "C", MsgType: msgLock, Requester: "A", Timestamp: 2},
+							{NodeID: "C", Index: 0, Kind: EventReceive, From: "A", To: "C", MsgType: msgLock, Requester: "A", Timestamp: 3},
 						},
 					},
 				},
@@ -126,14 +126,99 @@ func TestSnapshotIsConsistentCut(t *testing.T) {
 					"B": {
 						ID: "B",
 						Events: []Event{
-							{NodeID: "B", Index: 0, Kind: EventReceive, From: "A", To: "B", MsgType: msgLock, Requester: "A", Timestamp: 1},
+							{NodeID: "B", Index: 0, Kind: EventReceive, From: "A", To: "B", MsgType: msgLock, Requester: "A", Timestamp: 2},
 						},
 					},
 					"C": {
 						ID: "C",
 						Events: []Event{
 							// Receive from A, but no corresponding send A->C in the cut.
-							{NodeID: "C", Index: 0, Kind: EventReceive, From: "A", To: "C", MsgType: msgLock, Requester: "A", Timestamp: 2},
+							{NodeID: "C", Index: 0, Kind: EventReceive, From: "A", To: "C", MsgType: msgLock, Requester: "A", Timestamp: 3},
+						},
+					},
+				},
+			},
+			wantConsistent: false,
+		},
+
+		{
+			name: "with_timestamp_consistent_channel",
+			snapshot: GlobalState{
+				AllNodeIDs: []string{"A", "B", "C"},
+				States: map[string]LocalState{
+					"A": {
+						ID: "A",
+						Events: []Event{
+							{NodeID: "A", Index: 0, Kind: EventSend, From: "A", To: "B", MsgType: msgLock, Requester: "A", Timestamp: 1},
+						},
+					},
+					"B": {
+						ID: "B",
+						Events: []Event{
+							{NodeID: "B", Index: 0, Kind: EventSend, From: "B", To: "C", MsgType: msgLock, Requester: "B", Timestamp: 1},
+							{NodeID: "B", Index: 1, Kind: EventReceive, From: "A", To: "B", MsgType: msgLock, Requester: "A", Timestamp: 3},
+						},
+					},
+					"C": {
+						ID: "C",
+						Events: []Event{
+							{NodeID: "C", Index: 0, Kind: EventReceive, From: "B", To: "C", MsgType: msgLock, Requester: "B", Timestamp: 2},
+						},
+					},
+				},
+			},
+			wantConsistent: true,
+		},
+
+		{
+			name: "double_send_inconsistent_channel",
+			snapshot: GlobalState{
+				AllNodeIDs: []string{"A", "B"},
+				States: map[string]LocalState{
+					"A": {
+						ID: "A",
+						Events: []Event{
+							{NodeID: "A", Index: 0, Kind: EventSend, From: "A", To: "B", MsgType: msgLock, Requester: "A", Timestamp: 1},
+						},
+					},
+					"B": {
+						ID: "B",
+						Events: []Event{
+							{NodeID: "B", Index: 0, Kind: EventReceive, From: "A", To: "B", MsgType: msgLock, Requester: "A", Timestamp: 2},
+							{NodeID: "B", Index: 1, Kind: EventReceive, From: "A", To: "B", MsgType: msgLock, Requester: "A", Timestamp: 3},
+						},
+					},
+				},
+			},
+			wantConsistent: false,
+		},
+
+		{
+			name: "double_send_timestamp_shift_inconsistent_channel",
+			snapshot: GlobalState{
+				AllNodeIDs: []string{"A", "B", "C"},
+				States: map[string]LocalState{
+					"A": {
+						ID: "A",
+						Events: []Event{
+							{NodeID: "A", Index: 0, Kind: EventSend, From: "A", To: "B", MsgType: msgLock, Requester: "A", Timestamp: 1},
+						},
+					},
+					"B": {
+						ID: "B",
+						Events: []Event{
+							{NodeID: "B", Index: 0, Kind: EventSend, From: "B", To: "C", MsgType: msgLock, Requester: "B", Timestamp: 1},
+							{NodeID: "B", Index: 1, Kind: EventSend, From: "B", To: "C", MsgType: msgLock, Requester: "B", Timestamp: 2},
+
+							{NodeID: "B", Index: 2, Kind: EventReceive, From: "A", To: "B", MsgType: msgLock, Requester: "A", Timestamp: 4},
+							{NodeID: "B", Index: 3, Kind: EventReceive, From: "A", To: "B", MsgType: msgLock, Requester: "A", Timestamp: 5},
+						},
+					},
+					"C": {
+						ID: "C",
+						Events: []Event{
+							{NodeID: "C", Index: 0, Kind: EventReceive, From: "B", To: "C", MsgType: msgLock, Requester: "B", Timestamp: 2},
+							{NodeID: "C", Index: 1, Kind: EventReceive, From: "B", To: "C", MsgType: msgLock, Requester: "B", Timestamp: 3},
 						},
 					},
 				},
